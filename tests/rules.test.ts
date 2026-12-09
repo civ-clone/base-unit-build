@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import AIClient from '@civ-clone/core-ai-client/AIClient';
 import buildRules, { buildRulesFor } from '../lib/buildRules';
 import Build from '@civ-clone/core-city-build/Rules/Build';
 import FoundsCities from '@civ-clone/base-unit-trait-founds-cities/FoundsCities';
@@ -16,13 +17,14 @@ import cityUnitRules, {
 import { expect } from 'chai';
 import homeCity from '../lib/homeCity';
 
-// civ1-unit 0.1.40's own rules (835709d): id, rule type, priority and criteria count, in order. With civ1-unit's
-//  prefix and entries, the assemblers give exactly these (R2b adopts them unchanged).
-// A client registry where the player is a person's (a client that isn't a computer player's), and one where it has none,
-//  as a computer player's has no person's client.
+// A client registry where the player is a person's (a client that isn't a computer player's), and one where it is a
+//  computer player's.
 const person = { getBy: () => [{}] },
-  computer = { getBy: () => [] };
+  computer = { getBy: () => [Object.create(AIClient.prototype)] };
 
+// civ1-unit 0.1.40's own rules (835709d): id, rule type, priority and criteria count, in order. With civ1-unit's
+//  prefix and entries, the assemblers give exactly these (R2b adopts them unchanged), but for the repeat rule's id, since
+//  named as civ1-unit's own is (`repeat-unit`, civ-clone/web-renderer#1828).
 const fixture = (name: string): [string | null, string, number, number][] =>
   JSON.parse(
     fs.readFileSync(path.join(process.cwd(), 'tests/fixtures', name), 'utf8')
