@@ -1,7 +1,7 @@
 import {
-  BuildPreferencesRegistry,
-  instance as buildPreferencesRegistryInstance,
-} from '@civ-clone/core-city-build/BuildPreferencesRegistry';
+  ClientRegistry,
+  instance as clientRegistryInstance,
+} from '@civ-clone/core-client/ClientRegistry';
 import {
   CityBuildRegistry,
   instance as cityBuildRegistryInstance,
@@ -36,24 +36,24 @@ import Created from '@civ-clone/core-city/Rules/Created';
 import Criterion from '@civ-clone/core-rule/Criterion';
 import Effect from '@civ-clone/core-rule/Effect';
 import FoundsCities from '@civ-clone/base-unit-trait-founds-cities/FoundsCities';
-import NonCombatant from '@civ-clone/base-unit-trait-non-combatant/NonCombatant';
 import Player from '@civ-clone/core-player/Player';
+import isHuman from '@civ-clone/base-difficulty/lib/isHuman';
 import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
 import UnitImprovement from '@civ-clone/core-unit-improvement/UnitImprovement';
 
 export interface CityUnitDependencies {
-  buildPreferencesRegistry?: BuildPreferencesRegistry;
   cityBuildRegistry?: CityBuildRegistry;
   cityGrowthRegistry?: CityGrowthRegistry;
   cityRegistry?: CityRegistry;
+  clientRegistry?: ClientRegistry;
   engine?: Engine;
   unitImprovementRegistry?: UnitImprovementRegistry;
   unitRegistry?: UnitRegistry;
 }
 
 export interface CityUnitOptions {
-  // What a new city builds first, if its player asks for that: the first of these it may build.
+  // What a person's new city builds first: the first of these it may build.
   defenders: (typeof Unit)[];
   // Where Settlers that outlive their size-1 city go home (base-unit-build's `homeCity`).
   homeCity: (player: Player, tile: Tile, excluded: City | null) => City | null;
@@ -67,18 +67,26 @@ export interface CityUnitOptions {
 const foundsCities = (buildItem: BuildableInstance): boolean =>
   buildItem instanceof Unit && buildItem.hasTrait(FoundsCities);
 
+/** The id of a ruleset's rule that starts a person's new city on a defender, for a rule set to supersede. */
+export const firstBuildDefenderRuleId = (prefix: string): string =>
+  `${prefix}:city/created/first-build-defender`;
+
+/** The id of a ruleset's rule that has a person's city build another of the unit it finished, for a rule set. */
+export const repeatUnitRuleId = (prefix: string): string =>
+  `${prefix}:city/building-complete/repeat-unit`;
+
 /**
  * A ruleset's city rules about units, by type, with ids `<prefix>:city/<type>/<name>` as civ1-unit's are: a new city's
- * first defender, repeating a military unit, Settlers costing their city a citizen (and abandoning a size-1 city that
+ * first defender, repeating a unit, Settlers costing their city a citizen (and abandoning a size-1 city that
  * isn't its player's last), and units defecting with a city.
  */
 export const cityUnitRules = (
   prefix: string,
   {
-    buildPreferencesRegistry = buildPreferencesRegistryInstance,
     cityBuildRegistry = cityBuildRegistryInstance,
     cityGrowthRegistry = cityGrowthRegistryInstance,
     cityRegistry = cityRegistryInstance,
+    clientRegistry = clientRegistryInstance,
     engine = engineInstance,
     unitImprovementRegistry = unitImprovementRegistryInstance,
     unitRegistry = unitRegistryInstance,
@@ -125,22 +133,34 @@ export const cityUnitRules = (
   return {
     created: [
       new Created(
-        id('created/first-build-defender'),
+        // A person's new city starts on the defender it can build (civ-clone/web-renderer#1828), as Civ1's and Civ2's
+        //  do. A computer player's city has its own choice instead. Low, so after the ruleset has given the city its
+        //  build. A ruleset's enhanced set can supersede it (`firstBuildDefenderRuleId`).
+        firstBuildDefenderRuleId(prefix),
         new Low(),
-        new Criterion(
-          (city: City): boolean =>
-            buildPreferencesRegistry.get(city.player()).firstBuild
+        new Criterion((city: City): boolean =>
+          isHuman(city.player(), clientRegistry)
         ),
         new Effect((city: City): void => {
-          const cityBuild = cityBuildRegistry.getByCity(city),
-            available = cityBuild
+          // Looked for here, not in a criterion: every `Created` rule's criteria are checked before any effect runs, so
+          //  the build the ruleset registers in its own `Created` rule isn't there yet when they are. A ruleset without
+          //  one gives the city nothing to choose.
+          const [cityBuild] = cityBuildRegistry.filter(
+            (cityBuild) => cityBuild.city() === city
+          );
+
+          if (!cityBuild || cityBuild.building() !== null) {
+            return;
+          }
+
+          const available = cityBuild
               .available()
               .map((buildItem) => buildItem.item()),
             defender = defenders.find((UnitType) =>
               available.includes(UnitType)
             );
 
-          if (cityBuild.building() !== null || !defender) {
+          if (!defender) {
             return;
           }
 
@@ -151,15 +171,17 @@ export const cityUnitRules = (
 
     buildingComplete: [
       new BuildingComplete(
-        id('building-complete/repeat-military-unit'),
+        // A person's city that finishes a unit builds another, whatever it is, as Civ1's and Civ2's do
+        //  (civ-clone/web-renderer#1828). A computer player's city, or one on Auto, is left to choose its own. High,
+        //  before the completion is announced, so the announcement can tell the city carried on. A ruleset's enhanced
+        //  set can supersede it (`repeatUnitRuleId`).
+        repeatUnitRuleId(prefix),
         new High(),
         new Criterion(
           (cityBuild: CityBuild, buildItem: BuildableInstance): boolean =>
             buildItem instanceof Unit &&
-            !buildItem.hasTrait(NonCombatant) &&
-            !buildItem.hasTrait(FoundsCities) &&
             !cityBuild.auto() &&
-            buildPreferencesRegistry.get(cityBuild.city().player()).repeat
+            isHuman(cityBuild.city().player(), clientRegistry)
         ),
         new Effect(
           (cityBuild: CityBuild, buildItem: BuildableInstance): void => {
