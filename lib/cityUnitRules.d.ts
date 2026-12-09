@@ -1,4 +1,4 @@
-import { BuildPreferencesRegistry } from '@civ-clone/core-city-build/BuildPreferencesRegistry';
+import { ClientRegistry } from '@civ-clone/core-client/ClientRegistry';
 import { CityBuildRegistry } from '@civ-clone/core-city-build/CityBuildRegistry';
 import { CityGrowthRegistry } from '@civ-clone/core-city-growth/CityGrowthRegistry';
 import { CityRegistry } from '@civ-clone/core-city/CityRegistry';
@@ -14,10 +14,10 @@ import Tile from '@civ-clone/core-world/Tile';
 import Unit from '@civ-clone/core-unit/Unit';
 import UnitImprovement from '@civ-clone/core-unit-improvement/UnitImprovement';
 export interface CityUnitDependencies {
-  buildPreferencesRegistry?: BuildPreferencesRegistry;
   cityBuildRegistry?: CityBuildRegistry;
   cityGrowthRegistry?: CityGrowthRegistry;
   cityRegistry?: CityRegistry;
+  clientRegistry?: ClientRegistry;
   engine?: Engine;
   unitImprovementRegistry?: UnitImprovementRegistry;
   unitRegistry?: UnitRegistry;
@@ -28,18 +28,22 @@ export interface CityUnitOptions {
   lostWithCity: (typeof UnitImprovement)[];
   defectingCauses: (abstract new (...args: any[]) => unknown)[];
 }
+/** The id of a ruleset's rule that starts a person's new city on a defender, for a rule set to supersede. */
+export declare const firstBuildDefenderRuleId: (prefix: string) => string;
+/** The id of a ruleset's rule that has a person's city build another of the unit it finished, for a rule set. */
+export declare const repeatUnitRuleId: (prefix: string) => string;
 /**
  * A ruleset's city rules about units, by type, with ids `<prefix>:city/<type>/<name>` as civ1-unit's are: a new city's
- * first defender, repeating a military unit, Settlers costing their city a citizen (and abandoning a size-1 city that
+ * first defender, repeating a unit, Settlers costing their city a citizen (and abandoning a size-1 city that
  * isn't its player's last), and units defecting with a city.
  */
 export declare const cityUnitRules: (
   prefix: string,
   {
-    buildPreferencesRegistry,
     cityBuildRegistry,
     cityGrowthRegistry,
     cityRegistry,
+    clientRegistry,
     engine,
     unitImprovementRegistry,
     unitRegistry,

@@ -9,12 +9,20 @@ import { Requirement, table } from '@civ-clone/core-requirement/Requirement';
 import Rule from '@civ-clone/core-rule/Rule';
 import Unit from '@civ-clone/core-unit/Unit';
 import UnitImprovement from '@civ-clone/core-unit-improvement/UnitImprovement';
-import cityUnitRules from '../lib/cityUnitRules';
+import cityUnitRules, {
+  firstBuildDefenderRuleId,
+  repeatUnitRuleId,
+} from '../lib/cityUnitRules';
 import { expect } from 'chai';
 import homeCity from '../lib/homeCity';
 
 // civ1-unit 0.1.40's own rules (835709d): id, rule type, priority and criteria count, in order. With civ1-unit's
 //  prefix and entries, the assemblers give exactly these (R2b adopts them unchanged).
+// A client registry where the player is a person's (a client that isn't a computer player's), and one where it has none,
+//  as a computer player's has no person's client.
+const person = { getBy: () => [{}] },
+  computer = { getBy: () => [] };
+
 const fixture = (name: string): [string | null, string, number, number][] =>
   JSON.parse(
     fs.readFileSync(path.join(process.cwd(), 'tests/fixtures', name), 'utf8')
@@ -333,39 +341,52 @@ describe('cityUnitRules, the other rules', (): void => {
       };
     };
 
-  it('has a new city build its strongest defender first, if its player asks', (): void => {
+  it("has a person's new city build its strongest defender first, but not a computer player's", (): void => {
     const { built, cityBuild } = build([Warrior, Phalanx]),
       [first] = rulesWith({
-        buildPreferencesRegistry: { get: () => ({ firstBuild: true }) },
-        cityBuildRegistry: { getByCity: () => cityBuild },
+        clientRegistry: person,
+        cityBuildRegistry: { filter: () => [cityBuild] },
       }).created,
       city = { player: () => player };
 
+    expect(first.id()).to.equal('game:city/created/first-build-defender');
+    expect(first.id()).to.equal(firstBuildDefenderRuleId('game'));
     expect(first.validate(city)).to.true;
     first.process(city);
     expect(built).to.deep.equal([Phalanx]);
-    expect(
-      rulesWith({
-        buildPreferencesRegistry: { get: () => ({ firstBuild: false }) },
-      }).created[0].validate(city)
-    ).to.false;
+    expect(rulesWith({ clientRegistry: computer }).created[0].validate(city)).to
+      .false;
   });
 
-  it('repeats a military unit, but not a Diplomat or Settlers', (): void => {
+  it("builds no first defender where the city's build isn't registered", (): void => {
+    const [first] = rulesWith({
+      clientRegistry: person,
+      cityBuildRegistry: { filter: () => [] },
+    }).created;
+
+    expect(() => first.process({ player: () => player })).not.to.throw();
+  });
+
+  it("repeats a person's unit, whatever it is, but not a computer player's", (): void => {
     const { built, cityBuild } = build([Phalanx, Diplomat, Settlers]),
-      [repeat] = rulesWith({
-        buildPreferencesRegistry: { get: () => ({ repeat: true }) },
+      [repeat] = rulesWith({ clientRegistry: person }).buildingComplete,
+      [computersRepeat] = rulesWith({
+        clientRegistry: computer,
       }).buildingComplete;
+
+    expect(repeat.id()).to.equal(repeatUnitRuleId('game'));
 
     [Phalanx, Diplomat, Settlers].forEach((UnitType) => {
       const unit = instance(UnitType);
+
+      expect(computersRepeat.validate(cityBuild, unit)).to.false;
 
       if (repeat.validate(cityBuild, unit)) {
         repeat.process(cityBuild, unit);
       }
     });
 
-    expect(built).to.deep.equal([Phalanx]);
+    expect(built).to.deep.equal([Phalanx, Diplomat, Settlers]);
   });
 
   it('tells the client a size-1 city that isn’t its player’s last is abandoned for Settlers', (): void => {
@@ -491,12 +512,12 @@ describe('cityUnitRules, the cases that say no', (): void => {
     expect(abandoned(1, 2, phalanx())).to.false;
   });
 
-  it("doesn't repeat a unit without the preference, under the governor, or while building something else", (): void => {
+  it("doesn't repeat a computer player's unit, under the governor, or while building something else", (): void => {
     const repeated = (repeat: boolean, setUp: object) => {
       const { built, cityBuild: build } = cityBuild(setUp),
         [rule] = cityUnitRules(
           'game',
-          { buildPreferencesRegistry: { get: () => ({ repeat }) } } as never,
+          { clientRegistry: repeat ? person : computer } as never,
           options
         ).buildingComplete,
         unit = phalanx();
@@ -520,8 +541,8 @@ describe('cityUnitRules, the cases that say no', (): void => {
       [first] = cityUnitRules(
         'game',
         {
-          buildPreferencesRegistry: { get: () => ({ firstBuild: true }) },
-          cityBuildRegistry: { getByCity: () => build },
+          clientRegistry: person,
+          cityBuildRegistry: { filter: () => [build] },
         } as never,
         options
       ).created;
