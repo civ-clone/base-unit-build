@@ -61,13 +61,13 @@ export type LostWithCity =
 export const lostWithCityFilter = (
   lostWithCity: LostWithCity
 ): ((improvement: UnitImprovement, unit: Unit) => boolean) =>
-  typeof lostWithCity === 'function'
-    ? lostWithCity
-    : (improvement: UnitImprovement): boolean =>
+  Array.isArray(lostWithCity)
+    ? (improvement: UnitImprovement): boolean =>
         lostWithCity.some(
           (Improvement: typeof UnitImprovement): boolean =>
             improvement instanceof Improvement
-        );
+        )
+    : lostWithCity;
 
 export interface CityUnitOptions {
   // What a person's new city builds first: the first of these it may build.
