@@ -8,6 +8,8 @@
   Settlers finished in a size-1 city that isn't its player's last abandon it, and in its player's only city they cost
   nothing. Civ2 does the same (OpenCiv2 `city_production.cpp`, richardpenman/civ2@49f26ec): its human player is asked
   first, which is a client's prompt, not a rule.
+  Settlers that outlive their city lose the improvements `lostWithCity` names: a list of classes (a veteran's status),
+  or a filter `(improvement, unit) => boolean`, such as one that picks every promotion.
 - `lib/homeCity`: `homeCity(distance)`, the home of a unit made or changing sides on a square: the nearest city, if its
   player's own.
 

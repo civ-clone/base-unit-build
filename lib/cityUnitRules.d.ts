@@ -22,10 +22,18 @@ export interface CityUnitDependencies {
   unitImprovementRegistry?: UnitImprovementRegistry;
   unitRegistry?: UnitRegistry;
 }
+/** Which improvements Settlers lose with their city: those of the classes listed, or those a filter picks. */
+export type LostWithCity =
+  | (typeof UnitImprovement)[]
+  | ((improvement: UnitImprovement, unit: Unit) => boolean);
+/** `lostWithCity` as a filter. */
+export declare const lostWithCityFilter: (
+  lostWithCity: LostWithCity
+) => (improvement: UnitImprovement, unit: Unit) => boolean;
 export interface CityUnitOptions {
   defenders: (typeof Unit)[];
   homeCity: (player: Player, tile: Tile, excluded: City | null) => City | null;
-  lostWithCity: (typeof UnitImprovement)[];
+  lostWithCity: LostWithCity;
   defectingCauses: (abstract new (...args: any[]) => unknown)[];
 }
 /** The id of a ruleset's rule that starts a person's new city on a defender, for a rule set to supersede. */
