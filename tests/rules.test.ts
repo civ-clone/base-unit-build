@@ -12,6 +12,7 @@ import Unit from '@civ-clone/core-unit/Unit';
 import UnitImprovement from '@civ-clone/core-unit-improvement/UnitImprovement';
 import cityUnitRules, {
   firstBuildDefenderRuleId,
+  lostWithCityFilter,
   repeatUnitRuleId,
 } from '../lib/cityUnitRules';
 import { expect } from 'chai';
@@ -303,6 +304,62 @@ describe('cityUnitRules', (): void => {
     expect(sizes.get(small)).to.equal(0);
     expect(homes).to.deep.equal([other]);
     expect(unregistered).to.length(1);
+  });
+});
+
+describe('lostWithCity', (): void => {
+  class Fortified extends UnitImprovement {}
+
+  it('takes a list of classes, as before', (): void => {
+    const lost = lostWithCityFilter([Veteran]);
+
+    expect(lost(new Veteran(), {} as Unit)).to.true;
+    expect(lost(new Fortified(), {} as Unit)).to.false;
+    expect(lostWithCityFilter([])(new Veteran(), {} as Unit)).to.false;
+  });
+
+  it('takes a filter, given the improvement and the unit', (): void => {
+    const unregistered: unknown[] = [],
+      seen: unknown[][] = [],
+      veteran = new Veteran(),
+      fortified = new Fortified(),
+      city = { player: () => ({}), tile: () => 'tile' },
+      rules = cityUnitRules(
+        'game',
+        {
+          cityGrowthRegistry: {
+            getByCity: () => ({ size: () => 1, shrink: () => undefined }),
+          } as never,
+          cityRegistry: { getByPlayer: () => [city, city] } as never,
+          unitImprovementRegistry: {
+            getByUnit: () => [veteran, fortified],
+            unregister: (improvement: unknown) =>
+              unregistered.push(improvement),
+          } as never,
+        },
+        {
+          defenders: [],
+          homeCity: () => null,
+          lostWithCity: (improvement: UnitImprovement, unit: Unit) => {
+            seen.push([improvement, unit]);
+
+            return improvement instanceof Fortified;
+          },
+          defectingCauses: [],
+        }
+      ),
+      settlers = Object.assign(Object.create(Unit.prototype), {
+        hasTrait: (Trait: unknown): boolean => Trait === FoundsCities,
+        setCity: () => undefined,
+      });
+
+    rules.buildingComplete[2].process({ city: () => city } as never, settlers);
+
+    expect(seen).to.deep.equal([
+      [veteran, settlers],
+      [fortified, settlers],
+    ]);
+    expect(unregistered).to.deep.equal([fortified]);
   });
 });
 

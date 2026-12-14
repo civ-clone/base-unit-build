@@ -52,13 +52,31 @@ export interface CityUnitDependencies {
   unitRegistry?: UnitRegistry;
 }
 
+/** Which improvements Settlers lose with their city: those of the classes listed, or those a filter picks. */
+export type LostWithCity =
+  | (typeof UnitImprovement)[]
+  | ((improvement: UnitImprovement, unit: Unit) => boolean);
+
+/** `lostWithCity` as a filter. */
+export const lostWithCityFilter = (
+  lostWithCity: LostWithCity
+): ((improvement: UnitImprovement, unit: Unit) => boolean) =>
+  typeof lostWithCity === 'function'
+    ? lostWithCity
+    : (improvement: UnitImprovement): boolean =>
+        lostWithCity.some(
+          (Improvement: typeof UnitImprovement): boolean =>
+            improvement instanceof Improvement
+        );
+
 export interface CityUnitOptions {
   // What a person's new city builds first: the first of these it may build.
   defenders: (typeof Unit)[];
   // Where Settlers that outlive their size-1 city go home (base-unit-build's `homeCity`).
   homeCity: (player: Player, tile: Tile, excluded: City | null) => City | null;
-  // What Settlers that outlive their city lose (a veteran's status).
-  lostWithCity: (typeof UnitImprovement)[];
+  // What Settlers that outlive their city lose (a veteran's status): the improvements of these classes, or those the
+  //  filter picks, given each improvement and the unit.
+  lostWithCity: LostWithCity;
   // The causes of a capture that bring the city's units over with it (an incited revolt). None: no rule is made.
   defectingCauses: (abstract new (...args: any[]) => unknown)[];
 }
@@ -94,6 +112,7 @@ export const cityUnitRules = (
   { defenders, homeCity, lostWithCity, defectingCauses }: CityUnitOptions
 ) => {
   const id = (name: string): string => `${prefix}:city/${name}`,
+    lost = lostWithCityFilter(lostWithCity),
     shrinkCity = new BuildingComplete(
       id('building-complete/settlers-shrink-city'),
       new Criterion((cityBuild: CityBuild, buildItem: BuildableInstance) =>
@@ -115,11 +134,8 @@ export const cityUnitRules = (
 
           unitImprovementRegistry
             .getByUnit(buildItem as Unit)
-            .filter((improvement) =>
-              lostWithCity.some(
-                (Improvement: typeof UnitImprovement): boolean =>
-                  improvement instanceof Improvement
-              )
+            .filter((improvement: UnitImprovement): boolean =>
+              lost(improvement, buildItem as Unit)
             )
             .forEach((improvement) =>
               unitImprovementRegistry.unregister(improvement)
