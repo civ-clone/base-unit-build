@@ -31,6 +31,20 @@ const fixture = (name: string): [string | null, string, number, number][] =>
     fs.readFileSync(path.join(process.cwd(), 'tests/fixtures', name), 'utf8')
   );
 
+// A rule by its id, so a test doesn't depend on where it sits in its list.
+const ruleById = <R extends Rule<any, any>>(rules: R[], id: string): R => {
+  const rule = rules.find((rule: R): boolean => rule.id() === id);
+
+  if (!rule) {
+    throw new Error(`No rule ${id}.`);
+  }
+
+  return rule;
+};
+
+const shrinkRuleId = 'game:city/building-complete/settlers-shrink-city',
+  abandonedRuleId = 'game:city/building-complete/abandoned';
+
 const fingerprint = (rules: Rule<any, any>[]) =>
   rules.map((rule: Rule<any, any>) => [
     rule.id(),
@@ -286,7 +300,7 @@ describe('cityUnitRules', (): void => {
           defectingCauses: [],
         }
       ),
-      shrink = rules.buildingComplete[2],
+      shrink = ruleById(rules.buildingComplete, shrinkRuleId),
       settlers = Object.assign(Object.create(Unit.prototype), {
         hasTrait: (Trait: unknown): boolean => Trait === FoundsCities,
         setCity: (city: unknown) => homes.push(city),
@@ -353,7 +367,10 @@ describe('lostWithCity', (): void => {
         setCity: () => undefined,
       });
 
-    rules.buildingComplete[2].process({ city: () => city } as never, settlers);
+    ruleById(rules.buildingComplete, shrinkRuleId).process(
+      { city: () => city } as never,
+      settlers
+    );
 
     expect(seen).to.deep.equal([
       [veteran, settlers],
@@ -540,14 +557,17 @@ describe('cityUnitRules, the cases that say no', (): void => {
 
   it("keeps a size-1 city that is its player's last: Settlers there cost nothing", (): void => {
     const shrink = (size: number, cities: number) =>
-      cityUnitRules(
-        'game',
-        {
-          cityGrowthRegistry: { getByCity: () => ({ size: () => size }) },
-          cityRegistry: { getByPlayer: () => new Array(cities).fill({}) },
-        } as never,
-        options
-      ).buildingComplete[2].validate(cityBuild().cityBuild, settlers());
+      ruleById(
+        cityUnitRules(
+          'game',
+          {
+            cityGrowthRegistry: { getByCity: () => ({ size: () => size }) },
+            cityRegistry: { getByPlayer: () => new Array(cities).fill({}) },
+          } as never,
+          options
+        ).buildingComplete,
+        shrinkRuleId
+      ).validate(cityBuild().cityBuild, settlers());
 
     expect(shrink(1, 1)).to.false;
     expect(shrink(2, 1)).to.true;
@@ -556,14 +576,17 @@ describe('cityUnitRules, the cases that say no', (): void => {
 
   it('abandons only a size-1 city, only for Settlers, and never the last', (): void => {
     const abandoned = (size: number, cities: number, unit = settlers()) =>
-      cityUnitRules(
-        'game',
-        {
-          cityGrowthRegistry: { getByCity: () => ({ size: () => size }) },
-          cityRegistry: { getByPlayer: () => new Array(cities).fill({}) },
-        } as never,
-        options
-      ).buildingComplete[1].validate(cityBuild().cityBuild, unit);
+      ruleById(
+        cityUnitRules(
+          'game',
+          {
+            cityGrowthRegistry: { getByCity: () => ({ size: () => size }) },
+            cityRegistry: { getByPlayer: () => new Array(cities).fill({}) },
+          } as never,
+          options
+        ).buildingComplete,
+        abandonedRuleId
+      ).validate(cityBuild().cityBuild, unit);
 
     expect(abandoned(1, 2)).to.true;
     expect(abandoned(2, 2)).to.false;
