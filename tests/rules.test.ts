@@ -445,12 +445,14 @@ describe('cityUnitRules, the other rules', (): void => {
 
   it("repeats a person's unit, whatever it is, but not a computer player's", (): void => {
     const { built, cityBuild } = build([Phalanx, Diplomat, Settlers]),
-      [repeat] = rulesWith({ clientRegistry: person }).buildingComplete,
-      [computersRepeat] = rulesWith({
-        clientRegistry: computer,
-      }).buildingComplete;
-
-    expect(repeat.id()).to.equal(repeatUnitRuleId('game'));
+      repeat = ruleById(
+        rulesWith({ clientRegistry: person }).buildingComplete,
+        repeatUnitRuleId('game')
+      ),
+      computersRepeat = ruleById(
+        rulesWith({ clientRegistry: computer }).buildingComplete,
+        repeatUnitRuleId('game')
+      );
 
     [Phalanx, Diplomat, Settlers].forEach((UnitType) => {
       const unit = instance(UnitType);
@@ -468,11 +470,14 @@ describe('cityUnitRules, the other rules', (): void => {
   it('tells the client a size-1 city that isn’t its player’s last is abandoned for Settlers', (): void => {
     const events: string[] = [],
       sizes = [1, 1, 2],
-      [, abandoned] = rulesWith({
-        cityGrowthRegistry: { getByCity: () => ({ size: () => sizes[0] }) },
-        cityRegistry: { getByPlayer: () => sizes.slice(1) },
-        engine: { emit: (event: string) => events.push(event) },
-      }).buildingComplete,
+      abandoned = ruleById(
+        rulesWith({
+          cityGrowthRegistry: { getByCity: () => ({ size: () => sizes[0] }) },
+          cityRegistry: { getByPlayer: () => sizes.slice(1) },
+          engine: { emit: (event: string) => events.push(event) },
+        }).buildingComplete,
+        abandonedRuleId
+      ),
       { cityBuild } = build([]);
 
     expect(abandoned.validate(cityBuild, instance(Settlers))).to.true;
