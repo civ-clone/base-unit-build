@@ -207,3 +207,6 @@ GitHub.sublime-settings
 # Local History for Visual Studio Code
 .history
 pnpm-lock.yaml
+
+# pnpm's, local only: never committed (CI writes the workspace file)
+pnpm-workspace.yaml
